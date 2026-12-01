@@ -1080,7 +1080,7 @@ chunking-independent evaluation
 
   - `scripts/view_query_results.py`
 
-  - renamed: `evaluate2.py` $\rightarrow$ `evaluate.py` 
+  - renamed: `evaluate2.py` $\rightarrow$ `evaluate.py`
 
 - created:
 
@@ -1224,3 +1224,11 @@ Final values:
 ![](C:\Users\palla\AppData\Roaming\marktext\images\0eea52c940f640798a53a9e520e4895a6711345e.png)
 
 both type of tokens not produced in same way.
+
+# 2/12/26
+
+- corrected:
+
+  - both token types produced in same way
+
+  - sequence coverage uses these tokens to calculate score

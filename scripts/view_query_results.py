@@ -7,12 +7,10 @@ from pathlib import Path
 from typing import Any
 import sys
 from pathlib import Path
-import re
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.evaluation.retrieval.evidence_utils import tokenize_evidence # shared tokenizer
 
 def format_metric(value: Any) -> str:
     """Format a metric as a percentage."""
@@ -30,29 +28,19 @@ def format_metric(value: Any) -> str:
 
 def esc(value: Any) -> str:
   """Convert a value to a readable, HTML-escaped string."""
-  # print(f".................esc......................")
   return html.escape(pretty(value))
 
 
-def render_matching_tokens(text, start, length):
-    tokens = tokenize_evidence(text)
-
-    if not tokens:
-        return '<p class="muted">No tokens available.</p>'
+def render_matching_tokens(tokens, start, length):
 
     token_html = []
-
     for index, token in enumerate(tokens):
-        is_matched = (
-            start is not None
-            and start <= index < start + length
-        )
-
-        css_class = "token matched-token" if is_matched else "token"
-
-        token_html.append(
-            f'<span class="{css_class}">{esc(token)}</span>'
-        )
+      is_matched = (
+      start is not None
+      and start <= index < start + length
+      )
+      css_class = "token matched-token" if is_matched else "token"
+      token_html.append(f'<span class="{css_class}">{esc(token)}</span>')
 
     return '<div class="tokens">' + "".join(token_html) + '</div>'
 
@@ -106,103 +94,39 @@ def render_query(record: dict, index: int) -> str:
   # query_tokens = record["query_tokens"]
   # query_token_set = {token.lower() for token in query_tokens}
   gt_context_tokens = record["gt_context_tokens"]
+  retrieved_chunk_tokens = record["retrieved_chunk_tokens"]
   generation = record["generation"]
-
-  if not isinstance(generation, dict):
-      generation = {}
-
   answer = record["ground_truth_answer"]
-
-  # Read the ground-truth reference text.
   ground_truth_text = record["ground_truth_context"]
-
-  # Read the retrieved top-k results.
   retrieved = record["retrieved_results"]
 
-  if not isinstance(retrieved, list):
-    retrieved = []
-
   # Display the ground-truth reference text.
-  if ground_truth_text:
-    ground_truth_html = f"<pre>{esc(ground_truth_text)}</pre>"
-  else:
-    ground_truth_html = (
-      '<p class="muted">'
-      "Ground-truth reference text is not stored "
-      "in this query record."
-      "</p>"
-    )
+  ground_truth_html = f"<pre>{esc(ground_truth_text)}</pre>"
 
-  def render_chunk_group(title, chunks):
-
-      if not chunks:
-          return f"<h3>{title}</h3><p class='muted'>No chunks found.</p>"
+  def render_chunk_group(chunks):
 
       output = ""
 
       for rank, chunk in enumerate(chunks, start=1):
 
           chunk_id = chunk["chunk_id"]
-          score = chunk.get("score", "N/A")
-          coverage = chunk.get("sequence_coverage", 0.0)
+          score = chunk["score"]
+          coverage = chunk["sequence_coverage"]
 
-          gt_start = chunk.get("ground_truth_start")
-          retrieved_start = chunk.get("retrieved_start")
-          match_length = chunk.get("longest_match", 0)
-
-          print("\n" + "=" * 70)
-          print(f"CHUNK: {chunk.get('chunk_id')}")
-
-          gt_tokens = tokenize_evidence(ground_truth_text)
-          retrieved_tokens = tokenize_evidence(chunk["text"])
-
-          print("\nGROUND TRUTH TOKENS:")
-          print(gt_tokens)
-
-          print("\nRETRIEVED TOKENS:")
-          print(retrieved_tokens)
-
-          print("\nMATCHING SEQUENCE:")
-          print(chunk.get("matching_sequence"))
-
-          print("GT START:", gt_start)
-          print("RETRIEVED START:", retrieved_start)
-          print("MATCH LENGTH:", match_length)
-
-          if gt_start is not None:
-              print("GT HIGHLIGHT:", gt_tokens[gt_start:gt_start + match_length])
-
-          if retrieved_start is not None:
-              print(
-                  "RETRIEVED HIGHLIGHT:",
-                  retrieved_tokens[retrieved_start:retrieved_start + match_length]
-              )
-
-          print("=" * 70)
-
-          print("\nGROUND TRUTH:")
-          print(tokenize_evidence(ground_truth_text))
-
-          print("\nRETRIEVED:")
-          print(tokenize_evidence(chunk["text"]))
-
-          print("\nMATCHING SEQUENCE:")
-          print(chunk.get("matching_sequence"))
-
-          print("GT START:", gt_start)
-          print("RETRIEVED START:", retrieved_start)
-          print("MATCH LENGTH:", match_length)
+          gt_start = chunk["ground_truth_start"]
+          retrieved_start = chunk["retrieved_start"]
+          match_length = chunk["longest_match"]
 
           ground_truth_html = render_matching_tokens(
-              ground_truth_text,
+              gt_context_tokens,
               gt_start,
-              match_length,
+              match_length
           )
 
           retrieved_html = render_matching_tokens(
-              chunk["text"],
+              retrieved_chunk_tokens[rank - 1],
               retrieved_start,
-              match_length,
+              match_length
           )
 
           output += f"""
@@ -234,12 +158,8 @@ def render_query(record: dict, index: int) -> str:
       return output
 
 
-  original_results = record.get("retrieved_results", [])
-
-  chunks_html = render_chunk_group(
-      "",
-      original_results,
-  )
+  original_results = record["retrieved_results"]
+  chunks_html = render_chunk_group(original_results)
 
   # Render the generated answer.
   if answer is not None:
@@ -251,7 +171,7 @@ def render_query(record: dict, index: int) -> str:
       "No generated answer stored in this record."
       "</p>"
     )
-  # # print(f".................render_query......................")
+
   return f"""
     <details class="query" {"open" if index == 0 else ""}>
       <summary>
@@ -288,20 +208,19 @@ def main() -> None:
             "RAG evaluation JSONL."
         )
     )
-    # print(1)
 
     parser.add_argument(
         "--input",
         required=True,
         help="Path to the per-query JSONL file",
     )
-    # print(2)
+
     parser.add_argument(
         "--output",
         default=None,
         help="HTML output path. Defaults to the input filename with a .html extension.",
     )
-    # # print(3)
+
     args = parser.parse_args()
     input_path = Path(args.input)
     output_path = Path(args.output) if args.output else input_path.with_suffix(".html")
@@ -659,7 +578,6 @@ def main() -> None:
     )
 
     print(f"HTML report saved successfully: {output_path.resolve().relative_to(ROOT)}")
-    print(f"Queries included: {len(records)}")
 
 if __name__ == "__main__":
     main()

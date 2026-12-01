@@ -71,14 +71,10 @@ def run_pipeline(
         retrieval_memory_monitor.start()
     
     retrieval_start = time.perf_counter()
-
     retrieval_config = config["retrieval"]
-
     retriever = retrieval_config["retriever"].lower()
     top_k = retrieval_config["top_k"]
-
     rerank_enabled = retrieval_config["rerank"]
-
     reranker = None
 
     if rerank_enabled:
@@ -181,8 +177,7 @@ def run_pipeline(
 
     context = "\n\n".join(context_parts)
     run_generation = config["generation"]["run_generation"]
-    #---------------------
-    # print(f'----------------------\nresults: {results}\n----------------------')
+
     if not run_generation:
         return {
             "results": results,

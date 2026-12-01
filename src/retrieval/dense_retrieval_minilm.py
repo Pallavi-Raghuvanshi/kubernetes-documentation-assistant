@@ -53,14 +53,6 @@ def search(
     ids = response["ids"][0]
     documents = response["documents"][0]
     metadatas = response["metadatas"][0]
-    #-----------------------------------
-    # print("\n--- Retrieved Metadata ---")
-
-    # for chunk_id, metadata in zip(ids, metadatas):
-    #     print(f"\nChunk ID: {chunk_id}")
-    #     print(f"Metadata: {metadata}")
-    #     print(f"Available keys: {metadata.keys() if metadata else None}")
-    #-----------------------------------
     distances = response["distances"][0]
 
     for rank, (chunk_id, document, metadata, distance) in enumerate(
@@ -81,16 +73,6 @@ def search(
 def main():    
     
     collection = load_dense_index()
-    #---------------------------------------------
-    data = collection.get(
-        ids=["kubernetes_18055"],
-        include=["metadatas", "documents"]
-    )
-
-    print("ID:", data["ids"])
-    print("Metadata:", data["metadatas"])
-    print("Document:", data["documents"][0][:500])
-    #---------------------------------------------
     config = load_config()
     model_name = config["retrieval"]["model"]
 

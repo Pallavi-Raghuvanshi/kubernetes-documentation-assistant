@@ -122,16 +122,13 @@ def calculate_ground_truth_similarity(
 
 
 def calculate_sequence_coverage(
-    ground_truth_context: str,
-    retrieved_text: str,
+    gt_tokens: list[str],
+    retrieved_tokens: list[str],
 ) -> dict:
     """
     Find the longest consecutive token sequence shared by
     ground truth and a retrieved chunk.
     """
-
-    gt_tokens = tokenize_evidence(ground_truth_context)
-    retrieved_tokens = tokenize_evidence(retrieved_text)
 
     empty_result = {
         "sequence_coverage": 0.0,

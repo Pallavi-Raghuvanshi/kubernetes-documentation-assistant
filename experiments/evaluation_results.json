@@ -623,5 +623,27 @@
       "latency_s": 0.1987,
       "peak_memory_mb": 601.7
     }
+  },
+  "same_tokenizer": {
+    "query_count": 1,
+    "retrieval": {
+      "sequence_coverage": 0.8,
+      "hit_rate_at_k": 1.0,
+      "mrr": 0.1429,
+      "latency_s": 0.1349,
+      "peak_memory_mb": 603.06
+    },
+    "generation": {
+      "latency_s": null,
+      "ttft_s": null,
+      "tpot_ms": null,
+      "input_tokens_count": null,
+      "output_tokens_count": null,
+      "peak_memory_mb": null
+    },
+    "overall": {
+      "latency_s": 0.1489,
+      "peak_memory_mb": 603.49
+    }
   }
 }

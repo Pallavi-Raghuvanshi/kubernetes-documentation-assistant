@@ -38,7 +38,7 @@ generation:
 evaluation:
   mode: retrieval              # retrieval or both
   num_queries: 77          # 0:150 (for multiple) or 150 (single)
-  version_name: parent_child_upd_eval     
+  version_name: same_tokenizer    
   save_result: false
 
   metrics:

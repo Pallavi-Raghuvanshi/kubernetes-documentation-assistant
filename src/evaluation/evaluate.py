@@ -23,20 +23,20 @@ from src.models.load_models import load_model
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_PATH = ROOT / "experiments" / "evaluation_results.json"
 
-# double-check locking pattern to ensure thread-safe lazy initialization of the model and tokenizer
-tokenizer = None
-model = None
-_model_lock = threading.Lock()
+# # double-check locking pattern to ensure thread-safe lazy initialization of the model and tokenizer
+# tokenizer = None
+# model = None
+# _model_lock = threading.Lock()
     
-def get_model():
-    global tokenizer, model
+# def get_model():
+#     global tokenizer, model
 
-    if tokenizer is None or model is None:
-        with _model_lock:
-            if tokenizer is None or model is None:
-                tokenizer, model = load_model()
+#     if tokenizer is None or model is None:
+#         with _model_lock:
+#             if tokenizer is None or model is None:
+#                 tokenizer, model = load_model()
 
-    return tokenizer, model
+#     return tokenizer, model
 
 
 def get_selected_metrics(
@@ -52,15 +52,10 @@ def get_selected_metrics(
             "Expected retrieval or both."
         )
 
-    if mode == "retrieval":
-        if category == "retrieval":
-            metrics_config = evaluation_config["metrics"]
-            return metrics_config.get("retrieval", [])
-        return []
-
     else:  # mode == "both"
-        metrics_config = evaluation_config["metrics"]
-        return metrics_config.get(category, [])
+        if mode == "retrieval" and category != "retrieval":
+            return []
+        return evaluation_config["metrics"][category]
 
 
 def run_configured_metrics(
@@ -131,8 +126,6 @@ def main() -> None:
     query_output_path.write_text("", encoding="utf-8")
     print("----------------------")
     print("Starting evaluation...")
-    print(f"Evaluation mode: {evaluation_config['mode']}")
-    print(f"Queries selected: {len(queries)}")
     print(f"Version name: {version}")
 
     # ---------------------------------------------------------
@@ -142,7 +135,6 @@ def main() -> None:
     generation_config = config["generation"]
 
     configured_top_k = int(retrieval_config["top_k"])
-
     sequence_coverage_threshold = float(
         evaluation_config.get("sequence_coverage_threshold", 0.75)
     )
@@ -168,10 +160,7 @@ def main() -> None:
     output_token_counts = []
 
     overall_latencies = []
-
     retriever = retrieval_config["retriever"].lower()
-    print(f"Retriever: {retriever}", flush=True)
-
     index = load_retrieval_resources(config)
 
     overall_memory_monitor = PeakMemoryMonitor()
@@ -205,18 +194,19 @@ def main() -> None:
                 memory_monitor_factory=PeakMemoryMonitor
             )
             results = pipeline_result["results"]
+            chunk_tokens = [item["chunk_tokens"] for item in pipeline_result["results"]]
             retrieved_context = pipeline_result["context"]
             gt_context_tokens = pipeline_result["gt_context_tokens"]
+            chunk_tokens = [item["chunk_tokens"] for item in results]
             generation_result = pipeline_result["generation_result"]
             query_tokens = pipeline_result["query_tokens"]
-
             ground_truth_context = str(query["ground_truth_context"])
  
             # Calculate sequence coverage for every retrieved candidate.
-            for result in results:
+            for result, retrieved_tokens in zip(results, chunk_tokens):
                 sequence_info = calculate_sequence_coverage(
-                    ground_truth_context=ground_truth_context,
-                    retrieved_text=result["text"],
+                    gt_tokens=gt_context_tokens,
+                    retrieved_tokens=retrieved_tokens,
                 )
 
                 result.update(sequence_info)
@@ -240,76 +230,64 @@ def main() -> None:
             # -------------------------------------------------
             # 8. Run configured retrieval metrics
             # -------------------------------------------------
+            retrieval_context = EvaluationContext(
+                query_id=query_id,
+                question=question,
+                retrieved_results=original_results,
+                ground_truth_context=ground_truth_context,
+                top_k=configured_top_k,
+                sequence_coverage_threshold=sequence_coverage_threshold,
+            )
 
-            if retrieval_metric_names and ground_truth_context.strip():
+            retrieval_scores = run_configured_metrics(
+                context=retrieval_context,
+                evaluation_config=evaluation_config,
+                category="retrieval",
+            )
 
-                
-                retrieval_context = EvaluationContext(
-                    query_id=query_id,
-                    question=question,
-                    retrieved_results=original_results,
-                    ground_truth_context=ground_truth_context,
-                    top_k=configured_top_k,
-                    sequence_coverage_threshold=sequence_coverage_threshold,
-                )
-
-                retrieval_scores = run_configured_metrics(
-                    context=retrieval_context,
-                    evaluation_config=evaluation_config,
-                    category="retrieval",
-                )
-
-                for name, score in retrieval_scores.items():
-                    if score is not None:
-                        metric_values["retrieval"][name].append(score)
+            for name, score in retrieval_scores.items():
+                if score is not None:
+                    metric_values["retrieval"][name].append(score)
+            print(f"{query_id}: retrieval latency={retrieval_latency:.4f}s")
 
             # -------------------------------------------------
             # 9. Run configured generation metrics
             # -------------------------------------------------
-            if generation_metric_names:
-                generation_latencies.append(generation_result["generation_latency_seconds"])
+            if config["evaluation"]["mode"] == "both":
+                if generation_metric_names:
+                    generation_latencies.append(generation_result["generation_latency_seconds"])
 
-                ttft = generation_result.get("ttft_seconds")
-                if ttft is not None:
-                    ttft_values.append(ttft)
+                    ttft = generation_result.get("ttft_seconds")
+                    if ttft is not None:
+                        ttft_values.append(ttft)
 
-                tpot = generation_result.get("tpot_ms")
-                if tpot is not None:
-                    tpot_values.append(tpot)
+                    tpot = generation_result.get("tpot_ms")
+                    if tpot is not None:
+                        tpot_values.append(tpot)
 
-                input_token_counts.append(generation_result["input_tokens_count"])
-                output_token_counts.append(generation_result["generated_tokens"])
+                    input_token_counts.append(generation_result["input_tokens_count"])
+                    output_token_counts.append(generation_result["generated_tokens"])
 
-                generation_context = EvaluationContext(
-                    query_id=query_id,
-                    question=question,
-                    answer=generation_result["answer"],
-                    reference_answer=query.get("ground_truth_answer", query.get("answer", "")),
-                    retrieved_context=retrieved_context,
-                )
+                    generation_context = EvaluationContext(
+                        query_id=query_id,
+                        question=question,
+                        answer=generation_result["answer"],
+                        reference_answer=query.get("ground_truth_answer", query.get("answer", "")),
+                        retrieved_context=retrieved_context,
+                    )
 
-                generation_scores = run_configured_metrics(
-                    context=generation_context,
-                    evaluation_config=evaluation_config,
-                    category="generation",
-                )
+                    generation_scores = run_configured_metrics(
+                        context=generation_context,
+                        evaluation_config=evaluation_config,
+                        category="generation",
+                    )
 
-                for name, score in generation_scores.items():
-                    if score is not None:
-                        metric_values["generation"][name].append(score)
-
-                print(
-                    f"{query_id}: "
-                    f"retrieval={retrieval_latency:.4f}s, "
-                    f"generation="
-                    f"{generation_result['generation_latency_seconds']:.4f}s"
-                )
-
-            else:
-                print(f"{query_id}: retrieval latency={retrieval_latency:.4f}s")
+                    for name, score in generation_scores.items():
+                        if score is not None:
+                            metric_values["generation"][name].append(score)
+                    print(f"generational latency= {generation_result['generation_latency_seconds']:.4f}s")
 
             overall_latencies.append(time.perf_counter() - overall_start)
-            source_files = [str(query["source_file"])]
 
             # Save results for this query.
             query_record = {
@@ -332,6 +310,7 @@ def main() -> None:
                 ],
 
                 "retrieved_results": original_results,
+                "retrieved_chunk_tokens": chunk_tokens,
 
                 "generation": (
                     {
@@ -408,7 +387,7 @@ def main() -> None:
             encoding="utf-8",
         )
     else:
-        print('not saving result')
+        print('\nnot saving result')
 
     # ---------------------------------------------------------
     # 12. Print the evaluation summary
@@ -417,8 +396,9 @@ def main() -> None:
     print(f"Queries evaluated : {len(queries)}")
     print(f"Evaluation mode   : {evaluation_config.get('mode', 'both')}")
     print("Retrieval metrics :", version_metrics["retrieval"])
-    print("Generation metrics:", version_metrics["generation"])
-    print("Overall metrics   :", version_metrics["overall"])
+    if evaluation_config["mode"] == "both":
+        print("Generation metrics:", version_metrics["generation"])
+        print("Overall metrics   :", version_metrics["overall"])
     print(f"\nResults saved to              : {OUTPUT_PATH.relative_to(ROOT)}")
     print(f"Per-query results saved to    : {query_output_path.relative_to(ROOT)}")
 
