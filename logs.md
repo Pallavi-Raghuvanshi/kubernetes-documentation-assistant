@@ -1227,8 +1227,22 @@ both type of tokens not produced in same way.
 
 # 2/12/26
 
-- corrected:
+## 1. corrected:
 
-  - both token types produced in same way
+- both token types produced in same way
 
-  - sequence coverage uses these tokens to calculate score
+- sequence coverage uses these tokens to calculate score
+
+![](C:\Users\palla\AppData\Roaming\marktext\images\09f9b06c797ebbdf8f7e4eefe3fd4758c5cd94ad.png)
+
+## 2. Changes required:
+
+- update parent child method as per the retrieval method from configs
+
+  - instead of just using dense retrieval
+
+- correct `sparse_retrieval.py` to make it return list of retrieved chunk tokens
+
+- run the evaluation for all 3 types again, with and without parent child retrieval
+
+- build the presentation of results

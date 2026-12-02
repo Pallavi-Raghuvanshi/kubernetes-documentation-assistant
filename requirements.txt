@@ -1,23 +1,12 @@
-# src/ingestion/1fetch_docs.py
 requests
 PyYAML
-# src/ingestion/extract_text.py
 beautifulsoup4
-# src/ingestion/3chunk_text.py
 transformers
-# src/retrieval/5bm25_retriever.py
+bm25s
 rank-bm25
-# embedding
 torch
-# inference
 accelerate # helps transformer loan and place models on available hardware (CPU/GPU)
-# models/_6download_models.py
 huggingface_hub
-# kubernetes_scraper/
-scrapy
-# src/evaluation/evaluate.py
 psutil
-# data/embeddings
 sentence_transformers
-# 
 chromadb

@@ -136,7 +136,7 @@ def main() -> None:
 
     configured_top_k = int(retrieval_config["top_k"])
     sequence_coverage_threshold = float(
-        evaluation_config.get("sequence_coverage_threshold", 0.75)
+        evaluation_config["sequence_coverage_threshold"]
     )
 
     max_new_tokens = int(generation_config["max_new_tokens"])
@@ -330,45 +330,61 @@ def main() -> None:
     # ---------------------------------------------------------
     # 10. Summarize scores and performance measurements
     # ---------------------------------------------------------
-    version_metrics = {
-        "query_count": len(queries),
-        "retrieval": {
-            **summarize_metrics(metric_values["retrieval"]),
-            "latency_s": round_metric(average(retrieval_latencies)),
-            "peak_memory_mb": round_metric(
-                average([
-                    value
-                    for value in retrieval_peak_memory_values
-                    if value is not None
-                ])
-            ),
-        },
-        "generation": {
-            **summarize_metrics(metric_values["generation"]),
-            "latency_s": round_metric(
-                average(generation_latencies)
-            ),
-            "ttft_s": round_metric(average(ttft_values)),
-            "tpot_ms": round_metric(average(tpot_values)),
-            "input_tokens_count": round_metric(
-                average(input_token_counts), 2
-            ),
-            "output_tokens_count": round_metric(
-                average(output_token_counts), 2
-            ),
-            "peak_memory_mb": round_metric(
-                average([
-                    value
-                    for value in generation_peak_memory_values
-                    if value is not None
-                ])
-            ),
-        },
-        "overall": {
-            "latency_s": round_metric(average(overall_latencies)),
-            "peak_memory_mb": round_metric(overall_peak_memory_mb),
-        },
-    }
+    if config["evaluation"]["mode"] == "both":
+        version_metrics = {
+            "query_count": len(queries),
+            "retrieval": {
+                **summarize_metrics(metric_values["retrieval"]),
+                "latency_s": round_metric(average(retrieval_latencies)),
+                "peak_memory_mb": round_metric(
+                    average([
+                        value
+                        for value in retrieval_peak_memory_values
+                        if value is not None
+                    ])
+                ),
+            },
+            "generation": {
+                **summarize_metrics(metric_values["generation"]),
+                "latency_s": round_metric(
+                    average(generation_latencies)
+                ),
+                "ttft_s": round_metric(average(ttft_values)),
+                "tpot_ms": round_metric(average(tpot_values)),
+                "input_tokens_count": round_metric(
+                    average(input_token_counts), 2
+                ),
+                "output_tokens_count": round_metric(
+                    average(output_token_counts), 2
+                ),
+                "peak_memory_mb": round_metric(
+                    average([
+                        value
+                        for value in generation_peak_memory_values
+                        if value is not None
+                    ])
+                ),
+            },
+            "overall": {
+                "latency_s": round_metric(average(overall_latencies)),
+                "peak_memory_mb": round_metric(overall_peak_memory_mb),
+            },
+        }
+    else:
+        version_metrics = {
+            "query_count": len(queries),
+            "retrieval": {
+                **summarize_metrics(metric_values["retrieval"]),
+                "latency_s": round_metric(average(retrieval_latencies)),
+                "peak_memory_mb": round_metric(
+                    average([
+                        value
+                        for value in retrieval_peak_memory_values
+                        if value is not None
+                    ])
+                ),
+            }
+        }
 
     # ---------------------------------------------------------
     # 11. Save results without deleting previous versions

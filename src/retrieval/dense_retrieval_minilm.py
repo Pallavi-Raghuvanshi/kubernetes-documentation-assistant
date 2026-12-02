@@ -1,8 +1,5 @@
 # src/retrieval/dense_retrieval_minilm.py
-from pathlib import Path
-import chromadb
 from sentence_transformers import SentenceTransformer
-
 from src.utils.helpers import load_config, get_queries
 
 
@@ -20,18 +17,18 @@ def load_dense_index():
     client = chromadb.PersistentClient(path=str(CHROMA_DB_PATH))
     return client.get_collection(name="kubernetes_docs")
 
-def search(
+def dense_search(
     query: str,
     gt_context: str,
     collection,
-    model,
+    dense_model,
     top_k: int,
 ) -> tuple[list[dict], list[str], list[str]]:
 
-    query_tokens = model.tokenizer.tokenize(query)
-    gt_context_tokens = model.tokenizer.tokenize(gt_context)
+    query_tokens = dense_model.tokenizer.tokenize(query)
+    gt_context_tokens = dense_model.tokenizer.tokenize(gt_context)
 
-    query_embedding = model.encode(
+    query_embedding = dense_model.encode(
         query,
         convert_to_numpy=True, # else converted to PyTorch tensor
         normalize_embeddings=True,
@@ -65,7 +62,7 @@ def search(
             "source": metadata["source"],
             "score": 1.0 - float(distance),
             "text": document,
-            "chunk_tokens": model.tokenizer.tokenize(document),
+            "chunk_tokens": dense_model.tokenizer.tokenize(document),
         })
 
     return results, query_tokens, gt_context_tokens
@@ -83,11 +80,11 @@ def main():
     query = queries[-1]
     # query = input("\nEnter a search query: ").strip()
     
-    results, query_tokens, gt_context_tokens = search(
+    results, query_tokens, gt_context_tokens = dense_search(
         query=query["query"],
         gt_context=query["ground_truth_context"],
         collection=collection,
-        model=model,
+        dense_model=model,
         top_k= 3 #config["retrieval"]["top_k"],
     )
 

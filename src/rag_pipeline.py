@@ -4,29 +4,22 @@ from pathlib import Path
 
 from src.generation._6llm_inference import generate_answer
 
-from src.retrieval.sparse_retrieval_bm25 import search as bm25_search, load_index
-from src.retrieval.dense_retrieval_minilm import search as dense_search, load_dense_index
-from src.retrieval.hybrid_retrieval_rrf import search as hybrid_search
+from src.retrieval.sparse_retrieval_bm25 import sparse_search, load_sparse_index
+from src.retrieval.dense_retrieval_minilm import dense_search, load_dense_index
+from src.retrieval.hybrid_retrieval_rrf import hybrid_search
 
 from src.reranker.cross_encoder import CrossEncoderReranker
 from src.utils.helpers import get_queries, load_config
-from src.retrieval.parent_child_retrieval import (
-    search as parent_child_search,
-    load_parent_child_index,
-)
 
-from src.retrieval.dense_retrieval_minilm import (
-    search as dense_search,
-    load_dense_index,
-)
+from src.retrieval.dense_retrieval_minilm import dense_search, load_dense_index
 
 def load_retrieval_resources(config: dict):
     """Load the resources required by the configured retriever."""
     retriever = config["retrieval"]["retriever"].lower()
-    gt_context_tokens = None
 
     if retriever == "bm25":
-        return load_index()
+        chunks, bm25, chunk_tokens = load_sparse_index()
+        return chunks, bm25, chunk_tokens
 
     elif retriever == "dense":
         from sentence_transformers import SentenceTransformer
@@ -38,14 +31,11 @@ def load_retrieval_resources(config: dict):
     elif retriever == "hybrid":
         from sentence_transformers import SentenceTransformer
 
-        chunks, bm25 = load_index()
+        chunks, bm25, chunk_tokens = load_sparse_index()
         collection = load_dense_index()
         model = SentenceTransformer(config["retrieval"]["model"])
 
-        return chunks, bm25, collection, model
-
-    elif retriever == "parent_child":
-        return load_parent_child_index()
+        return chunks, bm25, chunk_tokens, collection, model
 
     else:
         raise ValueError(f"Unsupported retriever: {retriever}")
@@ -57,9 +47,6 @@ def run_pipeline(
     index=None,
     memory_monitor_factory=None,
 ) -> dict:
-
-    if index is None:
-        index = load_retrieval_resources(config)
 
     retrieval_memory_monitor = (
         memory_monitor_factory()
@@ -81,13 +68,15 @@ def run_pipeline(
         reranker = CrossEncoderReranker()
 
     if retriever == "bm25":
-        chunks, bm25 = index
-        results, query_tokens = bm25_search(
-            query=question,
-            chunks=chunks,
-            bm25=bm25,
+        chunks, bm25, chunk_tokens = index
+        results, query_tokens, gt_context_tokens = sparse_search(
+            question,
+            gt_context,
+            chunks,
+            bm25,
+            chunk_tokens,
             top_k=(
-                retrieval_config.get("candidate_k", 100)
+                retrieval_config["candidate_k"]
                 if rerank_enabled
                 else top_k
             ),
@@ -95,12 +84,11 @@ def run_pipeline(
 
     elif retriever == "dense":
         collection, model = index
-
         results, query_tokens, gt_context_tokens = dense_search(
             query=question,
             gt_context=gt_context,
             collection=collection,
-            model=model,
+            dense_model=model,
             top_k=(
                 retrieval_config["candidate_k"]
                 if rerank_enabled
@@ -109,40 +97,40 @@ def run_pipeline(
         )
 
     elif retriever == "hybrid":
-        chunks, bm25, collection, model = index
+        chunks, bm25, chunk_tokens, collection, model = index
 
-        results, query_tokens, gt_context_tokens = hybrid_search(
-            query=question,
-            chunks=chunks,
-            bm25=bm25,
-            collection=collection,
-            model=model,
+        bm25_results, bm25_query_tokens, gt_context_tokens = sparse_search(
+            question,
+            gt_context,
+            chunks,
+            bm25,
+            chunk_tokens,
             top_k=(
                 retrieval_config["candidate_k"]
                 if rerank_enabled
                 else top_k
             ),
-            candidate_k=retrieval_config["candidate_k"],
-            rrf_k=retrieval_config["rrf_k"],
         )
 
-    elif retriever == "parent_child":
-        collection, model, parent_lookup = index
-
-        settings = config["chunking"]["parent_child"]
-
-        results, query_tokens, gt_context_tokens = parent_child_search(
+        dense_results, _, _ = dense_search(
             query=question,
             gt_context=gt_context,
             collection=collection,
-            model=model,
-            parent_lookup=parent_lookup,
-            child_top_k=settings["child_top_k"],
-            parent_top_k=(
-                config["retrieval"].get("candidate_k", top_k)
+            dense_model=model,
+            top_k=(
+                retrieval_config["candidate_k"]
                 if rerank_enabled
                 else top_k
             ),
+        )
+
+        results, query_tokens = hybrid_search(
+            bm25_results,
+            chunk_tokens,
+            bm25_query_tokens,
+            dense_results,
+            top_k,
+            rrf_k=retrieval_config.get("rrf_k", 60),
         )
 
     else:

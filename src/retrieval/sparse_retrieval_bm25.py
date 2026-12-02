@@ -1,14 +1,10 @@
-# _4bm25_index.py
+# src/retrieval/sparse_retrieval_bm25.py
 #----------------------------------------------------
-# Run once per dataset
-# to build bm25 index for it
-import json
 import pickle
 from pathlib import Path
-import yaml
 from rank_bm25 import BM25Okapi
+import bm25s
 
-from src.tokenization.tokenization import tokenize
 from src.utils.helpers import load_chunks
 
 
@@ -20,12 +16,20 @@ def build_index() -> None:
     """Build and persist a BM25 index from processed chunks."""
     chunks = load_chunks()
 
-    tokenized_corpus = [
-        tokenize(chunk["text"])
-        for chunk in chunks
-    ]
+    texts = [chunk["text"] for chunk in chunks]
+    tokenized_chunks = bm25s.tokenize(
+        texts,
+        stopwords="en",
+        return_ids=False,
+        show_progress=True,
+    )
 
-    bm25 = BM25Okapi(tokenized_corpus)
+    bm25 = BM25Okapi(tokenized_chunks)
+
+    chunk_tokens_dict = {
+        chunk["chunk_id"]: tokens
+        for chunk, tokens in zip(chunks, tokenized_chunks)
+    }
 
     INDEX_PATH.parent.mkdir(parents=True, exist_ok=True)
 
@@ -33,42 +37,53 @@ def build_index() -> None:
         pickle.dump(
             {
                 "chunks": chunks,
+                "chunk_tokens_dict": chunk_tokens_dict,
                 "bm25": bm25,
             },
             file,
             protocol=pickle.HIGHEST_PROTOCOL,
         )
 
+
     print(f"Indexed {len(chunks)} chunks.")
     print(f"BM25 index saved to: {INDEX_PATH}")
 
 
-def load_index() -> tuple[list[dict], BM25Okapi]:
+def load_sparse_index() -> tuple[list[dict], BM25Okapi, list[list[str]]]:
     """Load the persisted BM25 index."""
     if not INDEX_PATH.exists():
-        raise FileNotFoundError(
-            f"BM25 index not found at {INDEX_PATH}. "
-            "Run _4bm25_index.py first."
-        )
+        raise FileNotFoundError(f"BM25 index not found at {INDEX_PATH}. Run build_index() first.")
 
     with INDEX_PATH.open("rb") as file:
         data = pickle.load(file)
 
-    return data["chunks"], data["bm25"]
+    return data["chunks"], data["bm25"], data["chunk_tokens_dict"]
 
 
-def search(
+def sparse_search(
     query: str,
+    gt_context: str,
     chunks: list[dict],
-    bm25: BM25Okapi,
-    top_k: int = 10,
-) -> tuple[list[dict], list[str]]:
-    """Retrieve the top-k chunks and return query tokens."""
-    if top_k < 1:
-        raise ValueError("top_k must be at least 1")
+    sparse_model: BM25Okapi,
+    chunk_tokens: dict[str, list[str]],
+    top_k: int,
+) -> tuple[list[dict], list[str], list[list[str]]]:
+    
+    query_tokens = bm25s.tokenize(
+        [query],
+        stopwords="en",
+        return_ids=False,
+        show_progress=True,
+    )[0]
 
-    query_tokens = tokenize(query)
-    scores = bm25.get_scores(query_tokens)
+    gt_context_tokens = bm25s.tokenize(
+        [gt_context],
+        stopwords="en",
+        return_ids=False,
+        show_progress=True,
+    )[0]
+
+    scores = sparse_model.get_scores(query_tokens)
 
     ranked_indices = sorted(
         range(len(scores)),
@@ -87,9 +102,10 @@ def search(
             "source": chunk["source"],
             "score": float(scores[index]),
             "text": chunk["text"],
+            "chunk_tokens": chunk_tokens[chunk["chunk_id"]],
         })
 
-    return results, query_tokens
+    return results, query_tokens, gt_context_tokens
 
 if __name__ == "__main__":
     build_index()

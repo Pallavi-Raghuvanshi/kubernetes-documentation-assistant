@@ -23,8 +23,9 @@ vector_store:
   batch_size: 500
 
 retrieval:
-  retriever: parent_child  # bm25, dense, hybrid, parent_child
+  retriever: hybrid  # bm25, dense, hybrid
   model: models/kubernetes_updated_minilm_initialized  # sentence-transformers/all-MiniLM-L6-v2 , models/kubernetes_updated_minilm_initialized
+  parent_child_retriever: false # true/false
   top_k: 20
   candidate_k: 100  # chunks to be extracted from both sparse & dense retieval for hybrid retrieval
   rrf_k: 60
@@ -37,9 +38,10 @@ generation:
 
 evaluation:
   mode: retrieval              # retrieval or both
-  num_queries: 77          # 0:150 (for multiple) or 150 (single)
-  version_name: same_tokenizer    
-  save_result: false
+  num_queries: 0:150          # 0:150 (for multiple) or 150 (single)
+  version_name: hybrid_allQueries   
+  save_result: true
+  sequence_coverage_threshold: 0.75  # for hit_rate_at_k metric
 
   metrics:
     retrieval:

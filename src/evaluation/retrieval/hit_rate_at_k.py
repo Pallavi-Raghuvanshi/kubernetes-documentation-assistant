@@ -10,8 +10,7 @@ class HitRateAtK(RetrievalMetric):
 
         return float(
             any(
-                result.get("sequence_coverage", 0.0)
-                >= context.sequence_coverage_threshold
+                result["sequence_coverage"] >= context.sequence_coverage_threshold
                 for result in results
             )
         )
