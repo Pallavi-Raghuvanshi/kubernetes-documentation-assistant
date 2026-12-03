@@ -2,16 +2,15 @@
 import time
 from pathlib import Path
 
-from src.generation._6llm_inference import generate_answer
-
 from src.retrieval.sparse_retrieval_bm25 import sparse_search, load_sparse_index
 from src.retrieval.dense_retrieval_minilm import dense_search, load_dense_index
 from src.retrieval.hybrid_retrieval_rrf import hybrid_search
 
+from src.generation._6llm_inference import generate_answer
 from src.reranker.cross_encoder import CrossEncoderReranker
 from src.utils.helpers import get_queries, load_config
 
-from src.retrieval.dense_retrieval_minilm import dense_search, load_dense_index
+from src.evaluation.utils import CUDAMemoryMonitor
 
 def load_retrieval_resources(config: dict):
     """Load the resources required by the configured retriever."""
@@ -184,14 +183,28 @@ def run_pipeline(
         else None
     )
 
+    generation_gpu_memory_monitor = CUDAMemoryMonitor()
+
     if generation_memory_monitor:
         generation_memory_monitor.start()
 
+    generation_gpu_memory_monitor.start()
+
     generation_result = generate_answer(
-        question,
-        context,
-        use_cache=config["generation"]["use_cache"],
+        question=question,
+        context=context,
         max_new_tokens=config["generation"]["max_new_tokens"],
+        use_cache=config["generation"]["use_cache"],
+    )
+
+    generation_gpu_peak_memory_mb = (
+        generation_gpu_memory_monitor.stop()
+    )
+
+    generation_peak_memory_mb = (
+        generation_memory_monitor.stop()
+        if generation_memory_monitor
+        else None
     )
 
     generation_peak_memory_mb = (
@@ -208,6 +221,7 @@ def run_pipeline(
         "retrieval_latency_seconds": retrieval_latency,
         "retrieval_peak_memory_mb": retrieval_peak_memory_mb,
         "generation_peak_memory_mb": generation_peak_memory_mb,
+        "generation_peak_gpu_memory_mb": generation_gpu_peak_memory_mb,
         "query_tokens": query_tokens,
     }
 

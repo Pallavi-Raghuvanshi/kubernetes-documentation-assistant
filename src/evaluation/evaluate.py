@@ -152,6 +152,7 @@ def main() -> None:
     retrieval_latencies = []
     retrieval_peak_memory_values = []
     generation_peak_memory_values = []
+    generation_peak_gpu_memory_values = []
 
     generation_latencies = []
     ttft_values = []
@@ -225,6 +226,10 @@ def main() -> None:
 
             generation_peak_memory_values.append(
                 pipeline_result["generation_peak_memory_mb"]
+            )
+
+            generation_peak_gpu_memory_values.append(
+                pipeline_result["generation_peak_gpu_memory_mb"]
             )
 
             # -------------------------------------------------
@@ -303,6 +308,7 @@ def main() -> None:
 
                 "retrieval_latency_seconds": round(retrieval_latency, 6),
                 "retrieval_peak_memory_mb": pipeline_result["retrieval_peak_memory_mb"],
+                "generation_peak_gpu_memory_mb": pipeline_result["generation_peak_gpu_memory_mb"],
 
                 "retrieved_chunk_ids": [
                     item["chunk_id"]
@@ -361,6 +367,13 @@ def main() -> None:
                     average([
                         value
                         for value in generation_peak_memory_values
+                        if value is not None
+                    ])
+                ),
+                "peak_gpu_memory_mb": round_metric(
+                    average([
+                        value
+                        for value in generation_peak_gpu_memory_values
                         if value is not None
                     ])
                 ),

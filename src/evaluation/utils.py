@@ -1,7 +1,7 @@
 
 import statistics
 import threading
-
+import torch
 import psutil
 
 
@@ -69,41 +69,29 @@ class PeakMemoryMonitor:
         self.stop()
         return False
 
-
-
 class CUDAMemoryMonitor:
-    """Measure peak CUDA allocated memory above the current baseline, in MB."""
-
-    def __init__(self):
-        self.baseline_memory_mb = None
+    """Monitor peak CUDA memory allocated by the current process."""
 
     def start(self):
-        """Reset CUDA peak stats and record current allocated memory."""
-        import torch
-
         if not torch.cuda.is_available():
-            self.baseline_memory_mb = None
             return self
 
         torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()
+
         self.baseline_memory_mb = (
-            torch.cuda.memory_allocated() / (1024 * 1024)
+            torch.cuda.memory_allocated() / (1024 ** 2)
         )
         return self
 
     def stop(self):
-        """Return additional peak allocated CUDA memory, or None on CPU."""
-        import torch
-
-        if self.baseline_memory_mb is None:
+        if not torch.cuda.is_available():
             return None
 
         torch.cuda.synchronize()
+
         peak_memory_mb = (
-            torch.cuda.max_memory_allocated() / (1024 * 1024)
+            torch.cuda.max_memory_allocated() / (1024 ** 2)
         )
-        return round(
-            max(0.0, peak_memory_mb - self.baseline_memory_mb),
-            2,
-        )
+
+        return round(peak_memory_mb - self.baseline_memory_mb, 2)
