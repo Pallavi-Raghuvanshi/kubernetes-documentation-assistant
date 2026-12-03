@@ -1,40 +1,31 @@
 # Optimizing RAG: Quality, Latency and Memory
 
-Building an efficient Retrieval-Augmented Generation (RAG) system requires balancing three key objectives:  **response quality, query latency, and memory efficiency** .
+Building an efficient Retrieval-Augmented Generation (RAG) system requires balancing  **response quality, query latency, and memory efficiency** . This project optimizes the end-to-end pipeline by testing various retrieval strategies—including Sparse (BM25), Dense, and Hybrid methods, with and without reranking—alongside different generation configurations. By evaluating individual components and identifying bottlenecks, the experiments map out the trade-offs between quality, speed, and resource consumption to build a well-optimized, efficient RAG system.
 
-This project focuses on optimizing the end-to-end RAG pipeline through systematic experimentation across both retrieval and generation stages. On the retrieval side, it explores Sparse (BM25), Dense (Embedding-based), and Hybrid Retrieval strategies, with and without reranking. On the generation side, it investigates different generation configurations to understand their impact on response quality, inference latency, and resource consumption.
-
-The experiments aim to evaluate individual components, identify performance bottlenecks, and understand the trade-offs between quality, computational overhead, and memory usage to develop an optimized and resource-efficient RAG system.
+![1796288716318](image/README/1796288716318.png)
 
 ## Contents
 
-- [Pipeline](#pipeline)
 - [Implemented Components](#implemented-components)
 - [Retrieval Evaluation](#retrieval-evaluation)
   - [Historical Retrieval Quality](#historical-retrieval-quality)
   - [Historical Retrieval Latency](#historical-retrieval-latency)
 - [Domain-Specific Tokenizer and Embedding Experiments](#domain-specific-tokenizer-and-embedding-experiments)
-  - [Vocabulary Analysis](#vocabulary-analysis)
   - [Vocabulary Expansion History](#vocabulary-expansion-history)
   - [Retrieval Impact of Vocabulary Expansion](#retrieval-impact-of-vocabulary-expansion)
   - [Runtime and Memory Impact](#runtime-and-memory-impact)
 - [Chunking Experiments and Data Consistency](#chunking-experiments-and-data-consistency)
-- [Generation and Evaluation Measurements](#generation-and-evaluation-measurements)
-  - [Recorded Generation Observations](#recorded-generation-observations)
-  - [Evaluation Coverage](#evaluation-coverage)
+- [Evaluation Measurements](#generation-and-evaluation-measurements)
+- - [Evaluation Coverage](#evaluation-coverage)
 - [Current Recorded Configuration](#current-recorded-configuration)
 - [Repository Areas](#repository-areas)
 - [Setup](#setup)
 - [References](#references)
 
-## Pipeline
-
-![1796288716318](image/README/1796288716318.png)
-
 ## Implemented components
 
 | Area                 | Implementation                                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| -------------------- | :---------------------------------------------------------------------------------------------------- |
 | Ingestion            | Documentation fetching, URL crawling, source URL storage, HTML text extraction and cleaning           |
 | Chunking             | Configurable token-based chunking, overlap, validation and token inspection                           |
 | Sparse retrieval     | BM25 retrieval with a persisted local index                                                           |
@@ -73,75 +64,63 @@ The following six-report benchmark is the **historical 30-query baseline**, not 
 | Dense — reranking      |    9.392 |   9.526 |  10.727 |
 | Hybrid — reranking     |    9.343 |   9.628 |  10.636 |
 
-BM25 was the strongest quality baseline in this historical benchmark. Dense retrieval was fastest but had lower quality. Hybrid retrieval did not automatically outperform BM25, and reranking added substantial CPU latency.
+- BM25 was the strongest quality baseline in this historical benchmark.
+- Dense retrieval was fastest but had lower quality.
+- Hybrid retrieval did not outperform BM25
+- Reranking added substantial CPU latency.
 
 ## Domain-specific tokenizer and embedding experiments
 
 The original MiniLM tokenizer vocabulary contained **30,522 tokens**. Corpus keyword frequency and subword fragmentation were analyzed to identify domain terms that were poorly represented by the original tokenizer. Candidate lists were filtered to remove generated identifiers, hashes, runtime-specific names and other noisy strings.
 
-### Vocabulary analysis
-
-| Analysis                                      | Count |
-| --------------------------------------------- | ----: |
-| Unique candidate keywords analyzed            | 5,864 |
-| Keywords with frequency > 50                  |   296 |
-| Keywords with frequency > 80                  |   183 |
-| Keywords with frequency > 100                 |   143 |
-| Keywords with > 40 subwords                   |    19 |
-| Keywords with > 30 subwords                   |    33 |
-| Keywords with > 20 subwords                   |   106 |
-| Keywords with frequency > 30 (later analysis) |   512 |
-| Keywords with frequency > 20 (later analysis) |   765 |
-| Keywords with frequency > 10 (later analysis) | 1,647 |
-| Keywords with > 15 subwords (later analysis)  |   195 |
-| Keywords with > 10 subwords (later analysis)  |   429 |
-| Keywords with > 3 subwords (later analysis)   | 3,182 |
-
 ### Vocabulary expansion history
 
-| Experiment         |        Added candidates |                  Removed as unwanted |      Retained added tokens | Final vocabulary |
-| ------------------ | ----------------------: | -----------------------------------: | -------------------------: | ---------------: |
-| Initial expansion  |                     200 | 6 failed tokens identified initially | 200 before later filtering |           30,722 |
-| Filtered expansion |                     200 |                                   25 |                        175 |           30,697 |
-| Later expansion    | 993 candidates selected |                                  153 |                        840 |           31,362 |
+| Experiment         | Added candidates | Removed as unwanted | Retained added tokens | Final vocabulary |
+| ------------------ | ---------------: | ------------------: | --------------------: | ---------------: |
+| Filtered expansion |              200 |                  25 |                   175 |           30,697 |
+| Later expansion    |              993 |                 153 |                   840 |           31,362 |
 
-New-token embeddings were initialized using the mean of the pretrained embeddings of each token's original subword components. The embedding dimension remained **384**. The expanded tokenizer and model were saved and used to regenerate document embeddings.
+- New-token embeddings were initialized using the mean of the pretrained embeddings of each token's original subword components.
+- The embedding dimension remained **384**.
+- The expanded tokenizer and model were saved and used to regenerate document embeddings.
 
 ### Retrieval impact of vocabulary expansion
 
 Results below are from the recorded 30-query experiments. The dense row distinguishes the earlier 196-token experiment from the later 840-token run.
 
-| Retrieval                       | Original Recall@k | Expanded Recall@k | Original Precision@k | Expanded Precision@k | Original MRR | Expanded MRR | Original Hit Rate@k | Expanded Hit Rate@k |
-| ------------------------------- | ----------------: | ----------------: | -------------------: | -------------------: | -----------: | -----------: | ------------------: | ------------------: |
-| Dense — earlier expansion      |            0.2417 |            0.4639 |               0.0300 |               0.0533 |       0.3006 |       0.3295 |              0.4333 |              0.6333 |
-| Dense — later 840-token run    |            0.2417 |            0.4500 |               0.0300 |               0.0533 |       0.3006 |       0.3037 |              0.4333 |              0.6000 |
-| Hybrid — earlier expansion     |            0.4694 |            0.5556 |               0.0550 |               0.0650 |       0.4128 |       0.4099 |              0.6333 |              0.7000 |
-| Hybrid — later 840-token run   |            0.4694 |            0.5667 |               0.0550 |               0.0667 |       0.4128 |       0.4099 |              0.6333 |              0.7000 |
-| Sparse — vocabulary experiment |            0.4972 |            0.4972 |               0.0583 |               0.0583 |       0.4743 |       0.4743 |              0.6333 |              0.6333 |
+| Retrieval                      | Original Recall@k | Expanded Recall@k | Original Precision@k | Expanded Precision@k | Original MRR | Expanded MRR | Original Hit Rate@k | Expanded Hit Rate@k |
+| ------------------------------ | ----------------: | ----------------: | -------------------: | -------------------: | -----------: | -----------: | ------------------: | ------------------: |
+| Dense — 175-token expansion  |            0.2417 |            0.4639 |               0.0300 |               0.0533 |       0.3006 |       0.3295 |              0.4333 |              0.6333 |
+| Dense — 840-token expansion  |            0.2417 |            0.4500 |               0.0300 |               0.0533 |       0.3006 |       0.3037 |              0.4333 |              0.6000 |
+| Hybrid — 175-token expansion |            0.4694 |            0.5556 |               0.0550 |               0.0650 |       0.4128 |       0.4099 |              0.6333 |              0.7000 |
+| Hybrid — 840-token expansion |            0.4694 |            0.5667 |               0.0550 |               0.0667 |       0.4128 |       0.4099 |              0.6333 |              0.7000 |
+| Sparse — 175-token expansion |            0.4972 |            0.4972 |               0.0583 |               0.0583 |       0.4743 |       0.4743 |              0.6333 |              0.6333 |
+| Sparse — 840-token expansion |            0.4972 |            0.4972 |               0.0583 |               0.0583 |       0.4743 |       0.4743 |              0.6333 |              0.6333 |
 
 ### Runtime and memory impact
 
-| Retrieval                    | Original latency (s) | Expanded latency (s) | Original peak memory (MB) | Expanded peak memory (MB) |
-| ---------------------------- | -------------------: | -------------------: | ------------------------: | ------------------------: |
-| Dense — earlier expansion   |               0.0145 |               0.0884 |                   546.375 |                  544.9107 |
-| Dense — later 840-token run |               0.0145 |               0.1085 |                   546.375 |                  550.4783 |
-| Hybrid — earlier expansion  |               0.1205 |               0.1799 |                   695.020 |                  695.7243 |
-| Sparse — earlier expansion  |               0.1056 |               0.1107 |                   503.521 |                  503.5913 |
+| Retrieval                      | Original latency (s) | Expanded latency (s) | Original peak memory (MB) | Expanded peak memory (MB) |
+| ------------------------------ | -------------------: | -------------------: | ------------------------: | ------------------------: |
+| Dense — 175-token expansion  |               0.0145 |               0.0884 |                   546.375 |                  544.9107 |
+| Dense — 840-token expansion   |               0.0145 |               0.1085 |                   546.375 |                  550.4783 |
+| Hybrid — 175-token expansion |               0.1205 |               0.1799 |                   695.020 |                  695.7243 |
+| Hybrid — 840-token expansion |               0.1205 |               0.9748 |                   695.020 |                   698.232 |
+| Sparse — 175-token expansion |               0.1056 |               0.1107 |                   503.521 |                  503.5913 |
+| Sparse — 840-token expansion |               0.1056 |               0.1108 |                   503.521 |                  503.5911 |
 
-Vocabulary expansion improved dense and hybrid retrieval in the recorded experiments, while sparse retrieval was unchanged because BM25 does not use the embedding tokenizer. Dense retrieval latency increased in these runs; results should be interpreted as experiment-specific rather than proof that larger vocabularies always improve retrieval.
+- Vocabulary expansion improved dense and hybrid retrieval in the recorded experiments
+- while sparse retrieval was unchanged because BM25 does not use the embedding tokenizer.
+- Dense retrieval latency increased in these runs.
 
 ## Chunking experiments and data consistency
 
 For 512-token chunks, the following configurations were recorded:
 
-| Chunk size | Overlap | Overlap tokens | Chunk count |    Recall@20 | Precision@20 |          MRR |  Hit Rate@20 |
-| ---------: | ------: | -------------: | ----------: | -----------: | -----------: | -----------: | -----------: |
-|        512 |     25% |            128 |      27,193 |       0.4500 |       0.0533 |       0.3037 |       0.6000 |
-|        512 |      5% |             26 |      22,556 |       0.3000 |       0.0367 |       0.1370 |       0.4000 |
-|        512 |     10% |             51 |      23,477 |       0.3000 |       0.0367 |       0.1370 |       0.4000 |
-|        512 |     20% |            102 |      25,827 | Not recorded | Not recorded | Not recorded | Not recorded |
-
-A consistency issue occurred when chunks were regenerated but embeddings from the previous chunking configuration were reused: the new chunk count was **22,556**, while the old embedding set contained **27,193** rows.
+| Chunk size | Overlap | Overlap tokens | Chunk count | Recall@20 | Precision@20 |    MRR | Hit Rate@20 |
+| ---------: | ------: | -------------: | ----------: | --------: | -----------: | -----: | ----------: |
+|        512 |     25% |            128 |      27,193 |    0.4500 |       0.0533 | 0.3037 |      0.6000 |
+|        512 |      5% |             26 |      22,556 |    0.3000 |       0.0367 | 0.1370 |      0.4000 |
+|        512 |     10% |             51 |      23,477 |    0.3000 |       0.0367 | 0.1370 |      0.4000 |
 
 Whenever chunking changes, rebuild in this order:
 
@@ -151,35 +130,17 @@ Whenever chunking changes, rebuild in this order:
 4. Verify that chunk, embedding and index record counts match.
 5. Run retrieval evaluation.
 
-Embedding-generation and indexing scripts were updated to select the configured embedding file, and a ChromaDB verification script was added.
-
 ## Generation and evaluation measurements
 
-The local Qwen 2.5 1.5B Instruct model was explored for answer generation. Early CPU inference was slow and produced incomplete answers.
-
-### Recorded generation observations
-
-| Measurement                           |                  Recorded result |
-| ------------------------------------- | -------------------------------: |
-| Early single-query generation latency |                        252.499 s |
-| Later observed generation time        | Approximately 1 minute per query |
-| Early faithfulness score              |                           0.0000 |
-| Early answer completeness score       |                           0.0000 |
-| Early hallucination rate              |                           0.9333 |
-
-The log notes that weak generation results may reflect the local model, the small judge model, or evaluation interpretation. They require further validation.
+The local Qwen 2.5 1.5B Instruct model was explored for answer generation.
 
 ### Evaluation coverage
 
-| Evaluation area    | Metrics / outputs                                                       |
-| ------------------ | ----------------------------------------------------------------------- |
-| Retrieval quality  | Recall@k, Precision@k, MRR, Hit Rate@k                                  |
-| Runtime            | Retrieval latency, generation latency, TTFT, TPOT, peak memory          |
-| Generation quality | Faithfulness, hallucination rate, answer completeness                   |
-| Query inspection   | Retrieved chunks, reference-context token comparison, per-query metrics |
-| Artifacts          | JSONL query outputs and HTML reports                                    |
-
-The latest logged run used **1 query** and reported retrieval-only measurements: retrieval latency **0.1038 s**, total measured time **0.1064 s**, peak memory approximately **564 MB**, reference text coverage **1.0**, and retrieved text relevance **0.0297**. This is a single-query diagnostic, not a full benchmark or generated-answer evaluation.
+| Evaluation area    | Metrics / outputs                                                              |
+| ------------------ | ------------------------------------------------------------------------------ |
+| Retrieval quality  | Sequence Coverage, MRR@k, Hit_Rate@k, Retrieval latency                        |
+| Generation quality | TTFT, TPOT, peak memory, generation latency                                    |
+| Query inspection   | comparison of Retrieved chunks & Ground-truth context token, per-query metrics |
 
 ## Current recorded configuration
 
@@ -227,7 +188,11 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Configure corpus and experiment settings before running the pipeline. Use the module and script names present in the current repository, as some original numbered scripts were later reorganized.
+### Run evaluation
+
+```powershell
+python -m src.evaluation.evaluate.py
+```
 
 ## References
 
@@ -235,3 +200,9 @@ Configure corpus and experiment settings before running the pipeline. Use the mo
 - [Hugging Face Transformers](https://huggingface.co/docs/transformers/)
 - [ChromaDB documentation](https://docs.trychroma.com/)
 - [Domain-specific tokenizer vocabulary expansion](https://medium.com/@pierre_guillou/nlp-how-to-add-a-domain-specific-vocabulary-new-tokens-to-a-subword-tokenizer-already-trained-33ab15613a41)
+
+## Authors
+
+- Pallavi Raghuvanshi
+- Aman Choudhary
+- Krishna Prajapati
