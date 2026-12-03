@@ -130,7 +130,162 @@ Whenever chunking changes, rebuild in this order:
 4. Verify that chunk, embedding and index record counts match.
 5. Run retrieval evaluation.
 
-## Generation and evaluation measurements
+## Generation Experiments and Results
+
+### Experiment 1: FP16 vs FP32
+
+**Objective:** Compare inference performance and GPU memory consumption under FP16 and FP32 precision.
+
+| Metric               | FP16      | FP32      |
+| :------------------- | :-------- | :-------- |
+| Median latency       | 0.7791 s  | 0.8667 s  |
+| Median TTFT          | 34.15 ms  | 91.90 ms  |
+| Median TPOT          | 29.794 ms | 30.996 ms |
+| GPU allocated memory | 2.88 GB   | 5.76 GB   |
+
+**Key observations:**
+
+* FP16 reduced median latency by approximately 10.11%.
+* Median TTFT decreased by approximately 62.84%.
+* GPU allocated memory was reduced by 50%.
+* FP16 provided better performance and memory efficiency in the tested workload.
+
+---
+
+### Experiment 2: KV Cache ON vs OFF — Latency
+
+**Objective:** Evaluate the impact of KV caching on autoregressive text generation.
+
+| Metric         | KV Cache ON | KV Cache OFF |
+| :------------- | :---------- | :----------- |
+| Median latency | 5.0734 s    | 10.9565 s    |
+| Median TTFT    | 37.65 ms    | 51.95 ms     |
+| Median TPOT    | 31.6445 ms  | 68.567 ms    |
+
+**Key observations:**
+
+* KV Cache ON achieved approximately 2.16× speedup.
+* Median generation latency decreased by 53.70%.
+* Median TPOT decreased by 53.85%.
+
+> **Explanation:** KV caching stores previously calculated attention key and value states. This avoids repeatedly computing the same states during autoregressive decoding.
+
+---
+
+### Experiment 3: KV Cache ON vs OFF — Memory
+
+**Objective:** Compare peak GPU memory consumption with and without KV caching.
+
+| Metric                 | KV Cache ON | KV Cache OFF |
+| :--------------------- | :---------- | :----------- |
+| Median baseline memory | 5.7604 GB   | 5.7604 GB    |
+| Median peak memory     | 5.7802 GB   | 5.7877 GB    |
+| Additional peak memory | 0.0198 GB   | 0.0273 GB    |
+
+**Key observations:**
+
+* Both configurations showed similar total peak memory.
+* The measured additional peak memory was slightly lower with KV Cache ON.
+* This is an implementation-specific observation, not evidence that KV caching inherently consumes less memory.
+
+---
+
+### Experiment 4: Context Length vs Inference Latency
+
+**Objective:** Understand how increasing input context length affects generation performance.
+
+| Context Body Tokens | Actual Input Tokens | Median Latency | Median TTFT | Median TPOT |
+| :------------------ | :------------------ | :------------- | :---------- | :---------- |
+| 128                 | 183                 | 3.0471 s       | 34.80 ms    | 30.414 ms   |
+| 256                 | 311                 | 3.0350 s       | 56.40 ms    | 30.063 ms   |
+| 512                 | 567                 | 3.4835 s       | 108.30 ms   | 34.092 ms   |
+| 1024                | 1079                | 3.6259 s       | 195.90 ms   | 34.653 ms   |
+
+**Key observations:**
+
+* TTFT increased approximately 5.63× between the shortest and longest tested contexts.
+* Median generation latency increased by approximately 19%.
+* Longer contexts increased prompt-processing time, reflected in TTFT.
+
+---
+
+### Experiment 5: Context Length vs GPU Memory
+
+**Objective:** Measure how increasing context length affects peak GPU memory.
+
+| Context Body Tokens | Actual Input Tokens | Median Peak Memory | Additional Peak Memory |
+| :------------------ | :------------------ | :----------------- | :--------------------- |
+| 128                 | 183                 | 5.7767 GB          | 0.0162 GB              |
+| 256                 | 311                 | 5.7884 GB          | 0.0280 GB              |
+| 512                 | 567                 | 5.8117 GB          | 0.0513 GB              |
+| 1024                | 1079                | 5.8562 GB          | 0.0957 GB              |
+
+**Key observations:**
+
+* Peak memory increased with context length.
+* Additional peak memory increased approximately 5.89× from the shortest to the longest context.
+* Longer input sequences therefore introduced a measurable memory overhead.
+
+> **Note:** These values represent full-generation peak memory, not isolated KV-cache memory.
+
+---
+
+### Experiment 6: Batch Size vs Throughput, Latency and Memory
+
+**Objective:** Evaluate the effect of batching multiple questions on aggregate inference performance.
+
+Four Kubernetes-related questions were processed in every trial:
+
+* **Batch size 1:** Four separate model calls.
+* **Batch size 2:** Two model calls.
+* **Batch size 4:** One model call.
+
+| Metric                   | Batch 1     | Batch 2     | Batch 4      |
+| :----------------------- | :---------- | :---------- | :----------- |
+| Median total latency     | 11.6034 s   | 7.1092 s    | 3.4648 s     |
+| Mean total latency       | 11.5790 s   | 6.9838 s    | 3.6403 s     |
+| Median throughput        | 31.63 tok/s | 51.77 tok/s | 106.21 tok/s |
+| Mean throughput          | 31.70 tok/s | 52.78 tok/s | 101.61 tok/s |
+| Median peak memory       | 2.8997 GB   | 2.9178 GB   | 2.9466 GB    |
+| Median additional memory | 0.0155 GB   | 0.0336 GB   | 0.0624 GB    |
+
+**Key observations:**
+
+* Batch size 4 achieved approximately 3.36× the throughput of batch size 1.
+* Total latency for processing the four questions decreased by approximately 70.14%.
+* Peak GPU memory increased by approximately 0.047 GB between batch sizes 1 and 4.
+
+> **Important limitation:** This experiment measures aggregate batch-processing performance. It does not measure concurrent multi-user serving latency or individual request response time.
+
+---
+
+### 4. Consolidated Findings
+
+| Experiment         | Main Finding                                                                  |
+| :----------------- | :---------------------------------------------------------------------------- |
+| FP16 vs FP32       | FP16 improved latency and reduced allocated GPU memory.                       |
+| KV Cache Latency   | KV caching substantially improved decoding speed.                             |
+| KV Cache Memory    | Total peak memory remained similar in the tested setup.                       |
+| Context vs Latency | Longer context increased TTFT and overall latency.                            |
+| Context vs Memory  | Longer context increased additional peak memory.                              |
+| Batch Size         | Larger batches improved aggregate throughput with modestly higher memory use. |
+
+---
+
+### 5. Overall Conclusion
+
+The experiments demonstrate that inference performance depends on model precision, KV caching, input context length, and batch size.
+
+Based on the tested environment:
+
+1. **FP16** was more memory-efficient than FP32.
+2. **KV caching** significantly reduced generation latency and TPOT.
+3. **Longer input contexts** increased prompt-processing time and memory consumption.
+4. **Larger batch sizes** improved aggregate throughput, with a corresponding increase in memory requirements.
+
+Overall, **FP16 with KV caching** provided a strong inference configuration for the tested **Qwen2.5-1.5B-Instruct** model on the **Tesla T4 GPU**.
+
+## Evaluation measurements
 
 The local Qwen 2.5 1.5B Instruct model was explored for answer generation.
 
