@@ -30,6 +30,7 @@ class PeakMemoryMonitor:
         self.baseline_memory_mb = 0.0
         self._stop_event = threading.Event()
         self._thread = None
+        self.baseline_memory_mb = 0.0
 
     def _monitor(self):
         while not self._stop_event.is_set():
@@ -45,7 +46,7 @@ class PeakMemoryMonitor:
         """Start monitoring process memory."""
         self.baseline_memory_mb = (
             self.process.memory_info().rss / (1024 * 1024)
-        )
+        )   
         self.peak_memory_mb = self.baseline_memory_mb
         self._stop_event.clear()
         self._thread = threading.Thread(target=self._monitor, daemon=True)
@@ -59,10 +60,7 @@ class PeakMemoryMonitor:
         if self._thread is not None:
             self._thread.join()
 
-        return round(
-            max(0.0, self.peak_memory_mb - self.baseline_memory_mb),
-            2,
-        )
+        return round(self.peak_memory_mb - self.baseline_memory_mb,2)
 
     def __enter__(self):
         return self.start()
