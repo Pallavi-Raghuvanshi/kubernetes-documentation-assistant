@@ -17,7 +17,7 @@ from src.evaluation.utils import average, round_metric, PeakMemoryMonitor
 from src.evaluation.retrieval.evidence_utils import calculate_sequence_coverage
 
 from src.utils.helpers import load_config, get_queries
-from src.models.load_models import load_model
+from src.generation._6llm_inference import get_model
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -163,6 +163,10 @@ def main() -> None:
     overall_latencies = []
     retriever = retrieval_config["retriever"].lower()
     index = load_retrieval_resources(config)
+
+    if generation_config["run_generation"]:
+        print("Preloading generation model...")
+        get_model()
 
     overall_memory_monitor = PeakMemoryMonitor()
     overall_memory_monitor.start()
