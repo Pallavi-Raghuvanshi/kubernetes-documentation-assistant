@@ -1,0 +1,3 @@
+configuration,median_latency,median_ttft,median_tpot,input_tokens,output_tokens
+KV Cache OFF,10.95645,0.051949999999999996,68.56700000000001,223.0,160.0
+KV Cache ON,5.07335,0.03765,31.6445,223.0,160.0
