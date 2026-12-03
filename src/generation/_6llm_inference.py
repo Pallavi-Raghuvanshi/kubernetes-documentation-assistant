@@ -48,6 +48,7 @@ def generate_answer(
     question: str,
     context: str = "",
     max_new_tokens: int = 160,
+    use_cache: bool = True,
 ) -> dict:
 
     tokenizer, model = get_model()
@@ -94,6 +95,7 @@ def generate_answer(
                     do_sample=False,
                     pad_token_id=tokenizer.eos_token_id,
                     eos_token_id=tokenizer.eos_token_id,
+                    use_cache=use_cache,
                     streamer=streamer,
                 )
         except Exception as exc:

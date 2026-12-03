@@ -188,8 +188,9 @@ def run_pipeline(
         generation_memory_monitor.start()
 
     generation_result = generate_answer(
-        question=question,
-        context=context,
+        question,
+        context,
+        use_cache=config["generation"]["use_cache"],
         max_new_tokens=config["generation"]["max_new_tokens"],
     )
 

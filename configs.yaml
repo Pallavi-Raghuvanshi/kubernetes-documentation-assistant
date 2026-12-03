@@ -35,9 +35,12 @@ generation:
   run_generation: false
   model_name: qwen2.5-1.5b-instruct
   max_new_tokens: 200
+  precision: fp16 # FP16, FP32
+  device: auto    # CPU, CUDA, auto
+  use_cache: true # true, false
 
 evaluation:
-  mode: retrieval              # retrieval or both
+  mode: retrieval             # retrieval or both
   num_queries: 0:150          # 0:150 (for multiple) or 150 (single)
   version_name: hybrid_allQueries   
   save_result: true
