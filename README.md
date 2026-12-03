@@ -6,6 +6,8 @@ This project focuses on optimizing the end-to-end RAG pipeline through systemati
 
 The experiments aim to evaluate individual components, identify performance bottlenecks, and understand the trade-offs between quality, computational overhead, and memory usage to develop an optimized and resource-efficient RAG system.
 
+## Contents
+
 - [Pipeline](#pipeline)
 - [Implemented Components](#implemented-components)
 - [Retrieval Evaluation](#retrieval-evaluation)
